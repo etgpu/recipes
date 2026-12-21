@@ -1,12 +1,14 @@
-# etGPU recipes
+# Local LLM tuning recipes for llama.cpp on Linux
 
-Hardware-specific local inference experiments. Each recipe pins the upstream source and documents its own validation and limits.
+**For standalone llama.cpp builds on Linux with AMD ROCm.** The etGPU organization hosts these experiments. They are not configuration recipes for the etGPU app on macOS. All performance numbers below were measured on Linux.
+
+**Linux 上で llama.cpp を AMD ROCm 向けにビルドし、高速化する手順です。** 公開元は etGPU ですが、macOS の etGPU アプリ用の設定集ではありません。掲載している速度はすべて Linux 環境での実測値です。
 
 | Model | GPU | Runtime | Recipe |
 |---|---|---|---|
 | Muse Glimmer 1.5 30B Q4_K + DFlash-2 | Radeon AI PRO R9700 | Linux, ROCm, llama.cpp | [English](glimmer-r9700/README.en.md) · [日本語](glimmer-r9700/) |
 
-These are standalone experiments. No etGPU installation or model weights are included.
+Each recipe lists the upstream revision, test conditions and limitations. Model weights are distributed separately.
 
 ## Q4_K quantized matrix multiplication on RDNA4
 

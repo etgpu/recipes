@@ -1,6 +1,8 @@
-# Muse Glimmer 1.5 30B + DFlash-2 on Radeon AI PRO R9700
+# Muse Glimmer 1.5 30B + DFlash-2 on Radeon AI PRO R9700 · llama.cpp / Linux / ROCm
 
 [日本語](README.md) | English
+
+**This recipe targets standalone llama.cpp on Linux with AMD ROCm.** Apply the patches to the llama.cpp source tree. They do not apply to the etGPU app on macOS. All measurements below are from Linux.
 
 **Build for gfx1201 only.** The WMMA patch assumes the RDNA4 fragment layout. Do not use it for multi-target binaries, RDNA3 or CUDA.
 
