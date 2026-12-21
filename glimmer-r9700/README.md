@@ -96,3 +96,7 @@ changed は一致しなかったケース、misses は正解付きケースで�
 - [glimmer-turbo](https://github.com/NevermindNilas/glimmer-turbo/tree/ae78e6a8d62210a5c3fa80c8fb906c81b1fa807c) の RTX 3090 向け最適化は、INT4 の格納方法と長文時の Attention の処理分担を調査するきっかけになった。
 
 両プロジェクトからのコード移植はない。GPU・実装・入力条件が異なるため、上表には同一の R9700 で測った値だけを掲載した。
+
+## パッチ適用の確認範囲
+
+2026-12-21 に [v1.2.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.2.0) と [開発版 6a72ead8](https://github.com/ggml-org/llama.cpp/commit/6a72ead8115d17ffe8d37bd32d49cd1135548f96) の対象3ファイルで `git apply --check` が成功。両版のビルドと実機性能は未確認。実測の再現には上記の固定版を使用。
