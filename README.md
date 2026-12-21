@@ -10,11 +10,23 @@
 
 Each recipe lists the upstream revision, test conditions and limitations. Model weights are distributed separately.
 
-## Q4_K quantized matrix multiplication on RDNA4
+## Latest R9700 results / 最新の実測（2026-12-21）
 
-With adaptive DFlash-2 drafting and CPU top-k filtering held fixed, changing just the [Q4_K WMMA kernel](glimmer-r9700/patches/mmq.patch) increased code generation from **100.57 to 106.40 tok/s**. After restoring a 66K-token context, code generation went from **76.13 to 80.38 tok/s**. All 24 response digests matched.
+**107.61 tok/s for code, 58.53 tok/s for Japanese email.** On short prompts, this Linux llama.cpp build was 22% faster for code and 38% faster for Japanese email than the faster of the two official configurations tested.
 
-**Q4_K量子化行列積の高速化**。投機幅の制御とCPU側の処理を揃え、検証時の行列積だけを変更。コード生成は **100.57 → 106.40 tok/s**、約66Kの文脈を復元した後は **76.13 → 80.38 tok/s**。比較した24件の出力は一致しました。
+**コード生成 107.61 tok/s、日本語メール 58.53 tok/s。** 短い入力で、公式版のうち速かった投機幅15と比べて、コード生成は22%、日本語メールは38%高速でした。
+
+|Runtime / 実行環境|Code / コード|Japanese email / 日本語メール|Short answers / 短答|Overall / 全体|Mean TTFT / 平均初回応答|Correct / 短答正解|
+|---|---:|---:|---:|---:|---:|---:|
+|**llama.cpp 6a72ead8 + 3 patches (7/15)**|107.61|58.53|151.43|100.64|330 ms|12/12|
+|muse-inference 0.1.0rc7 (7)|44.56|26.38|60.27|42.16|343 ms|12/12|
+|muse-inference 0.1.0rc7 (15)|87.89|42.38|108.53|74.61|313 ms|12/12|
+
+Rates in tok/s, 16 sequential requests at 270 W. GGUF Q4_K (256K × 2) and native INT4 (8K × 1) differ in format and context allocation. Only short answers were graded. In a separate server-side test, the same llama.cpp build generated code at **80.20 tok/s after restoring 66K tokens**.
+
+生成速度は tok/s。270 Wで16件を順に測定しました。GGUF Q4_K（256K × 2）と公式の native INT4（8K × 1）で形式と確保した文脈長が異なります。採点は短答のみです。別のサーバー側計測では、同じ llama.cpp 版で**約66Kの文脈を復元後、コード生成は80.20 tok/s**でした。
+
+[Measurements, Q4_K WMMA patch and ROCm setup](glimmer-r9700/README.en.md) · [測定条件・Q4_K 量子化行列積の高速化・ROCm 起動手順](glimmer-r9700/)
 
 ## Glimmer references
 

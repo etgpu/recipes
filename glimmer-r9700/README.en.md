@@ -6,6 +6,25 @@
 
 **Build for gfx1201 only.** The WMMA patch assumes the RDNA4 fragment layout. Do not use it for multi-target binaries, RDNA3 or CUDA.
 
+## Latest measurements vs. the official muse-inference runtime · 2026-12-21
+
+On the same R9700 at 270 W, we sent one short prompt at a time. Compared with the faster official configuration (15 draft tokens), this recipe generated code **22% faster** and Japanese email **38% faster**.
+
+|Configuration|Code tok/s|Japanese email tok/s|Japanese short answers tok/s|Overall tok/s|Mean TTFT|Short answers correct|
+|---|---:|---:|---:|---:|---:|---:|
+|llama.cpp 6a72ead8 + 3 patches, adaptive 7/15|107.61|58.53|151.43|100.64|330 ms|12/12|
+|muse-inference 0.1.0rc7, 7 drafts|44.56|26.38|60.27|42.16|343 ms|12/12|
+|muse-inference 0.1.0rc7, 15 drafts|87.89|42.38|108.53|74.61|313 ms|12/12|
+
+llama.cpp used GGUF Q4_K, ROCm 7.2.4 and two 262,144-token slots. The official runtime used PTN INT4, ROCm 10.0 and one 8,192-token slot. Quantization, runtime and allocated context differed, so the results cannot isolate the engine's contribution. This comparison excludes long prompts, concurrent requests and vision.
+
+- From [cases.json](cases.json), exclude `warm` and measure 16 requests in order, `code`, `jp`, `j0` through `j11`, `code`, `jp`. Only short answers were graded by exact match. Every code response hit the 384-token cap. We did not test code correctness.
+- This table uses client timings. TTFT runs from request submission to the first nonempty reasoning or content delta. Pooled decode rate is `Σ(usage.completion_tokens − 1) / Σ(seconds from first delta to SSE [DONE])`. The kernel comparison below uses a different measurement method.
+
+### Code after restoring a 66K context
+
+In a separate test, the same llama.cpp build generated code at **80.20 tok/s** across six requests (1,536 tokens), using server decode time and excluding restoration. We did not test the official runtime at this length. An experimental variant with shared WMMA inputs and parallel reduction increased throughput across all 48 requests including long prompts from 76.095 to 76.257 tok/s (+0.21%). All 48 output digests matched. We left this small gain out of the published patches.
+
 ## What changed
 
 1. [Adaptive draft width](patches/width.patch). For DFlash-2 with a block size of 16, a maximum draft of 15 and probabilistic verification disabled, propose 15 tokens if one sequence is drafting at temperature zero below position 8,192. Otherwise propose seven. The threshold is a heuristic.
@@ -17,7 +36,7 @@ The third patch, [mmq.patch](patches/mmq.patch), targets the matrix multiplicati
 
 The fast path requires contiguous rows and output, one channel and sample, 8 or 16 columns, and a K→M shape of 6656→19968, 19968→6656 or 6656→4096. The vocabulary projection keeps its original kernel.
 
-With the first two patches held fixed, this change increased code generation from **100.57 to 106.40 tok/s (+5.8%)** and code generation after restoring a 66K context from **76.13 to 80.38 tok/s (+5.6%)**.
+On 8142a9c7, with the first two patches held fixed, this change increased code generation from **100.57 to 106.40 tok/s (+5.8%)** and code generation after restoring a 66K context from **76.13 to 80.38 tok/s (+5.6%)**.
 
 Median GPU kernel time for each shape on the original pinned build, 36 samples per variant. The six shapes produced 11,760 bitwise matches on identical GPU inputs. The 202,048-row vocabulary projection slowed down in a separate probe (8 columns, 1,279.40 → 1,293.86 µs), so it retains the original implementation.
 
@@ -30,7 +49,7 @@ Median GPU kernel time for each shape on the original pinned build, 36 samples p
 |16|6,656|152.70|113.16|
 |16|19,968|137.46|113.46|
 
-## R9700 measurements
+## Original kernel comparison · 8142a9c7
 
 Linux, ROCm 7.2.4, R9700 32 GB at 270 W, dual Xeon Platinum 8269CY, 512 GB DDR4, two 262,144-token slots, 64 GiB host prompt cache. One text request at a time. Rates are generated tokens per second.
 
@@ -136,22 +155,7 @@ python3 bench.py compare a.json b.json
 
 The comparator lists digest differences under changed and failed exact answers for each build under misses. The runner stops on a failed restore or inconsistent counters. Sampling and hardware differences may affect outputs. Stop the test server afterwards.
 
-## Comparison with the official muse-inference runtime · 2026-12-21
-
-On the same R9700 at 270 W, we sent one short prompt at a time. Compared with the faster official configuration (15 draft tokens), this recipe generated code **22% faster** and Japanese email **38% faster**.
-
-|Configuration|Code tok/s|Japanese email tok/s|Japanese short answers tok/s|Overall tok/s|Mean TTFT|Short answers correct|
-|---|---:|---:|---:|---:|---:|---:|
-|llama.cpp 6a72ead8 + 3 patches, adaptive 7/15|107.61|58.53|151.43|100.64|330 ms|12/12|
-|muse-inference 0.1.0rc7, 7 drafts|44.56|26.38|60.27|42.16|343 ms|12/12|
-|muse-inference 0.1.0rc7, 15 drafts|87.89|42.38|108.53|74.61|313 ms|12/12|
-
-llama.cpp used GGUF Q4_K, ROCm 7.2.4 and two 262,144-token slots. The official runtime used PTN INT4, ROCm 10.0 and one 8,192-token slot. Quantization, runtime and allocated context differed, so the results cannot isolate the engine's contribution. This comparison excludes long prompts, concurrent requests and vision.
-
-- From [cases.json](cases.json), exclude `warm` and measure 16 requests in order, `code`, `jp`, `j0` through `j11`, `code`, `jp`. Only short answers were graded by exact match. Every code response hit the 384-token cap. We did not test code correctness.
-- This table uses client timings. TTFT runs from request submission to the first nonempty reasoning or content delta. Pooled decode rate is `Σ(usage.completion_tokens − 1) / Σ(seconds from first delta to SSE [DONE])`. The kernel comparison above uses a different measurement method.
-
-### Run the official runtime on an R9700
+## Run the official runtime on an R9700
 
 We tested this adaptation of the official [ROCm](https://github.com/meta-models/muse-inference/blob/v0.1.0rc7/docs/rocm.md) instructions on Linux x86-64 with an R9700 (gfx1201). Start in an empty directory with a working GPU driver, GPU access, Bash, uv, curl and the hf CLI. The ROCm 10 libraries stay in the virtual environment. The three [native-int4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-ExecuTorch/tree/e290bb1556dce9ffc4d90b19ee819ea3b5ad89f9/native-int4) files total about 19.8 GB. Vision was unused.
 
