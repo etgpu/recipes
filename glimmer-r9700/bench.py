@@ -30,8 +30,33 @@ def post(path, payload):
         API + path, json.dumps(payload).encode(), {"Content-Type": "application/json"}), timeout=900)
 
 
-def run(name):
-    body = request(name)
+FULL_TASKS = {
+    "ranges": "Python関数 merge_ranges(xs) を書く。整数の閉区間タプルのリストを受け取り、重なる区間だけを統合し、開始順のタプルのリストを返す。隣接するだけなら統合しない。入力を変更しない。",
+    "recent": "Python関数 recent(xs, k) を書く。文字列リストの末尾から重複なく最大k個を選び、新しい順で返す。kが0以下なら空リスト。入力を変更しない。"
+}
+FULL_CODE = ["longcode0", "longcode1", "longcode2", "ranges", "recent"]
+
+
+def full_request(name):
+    if name in FULL_TASKS or name == "longjp1":
+        body = request("ledger")
+        prefix, marker, _ = body["messages"][0]["content"].partition("伝票番号 000102")
+        if not marker:
+            raise ValueError("Unexpected ledger format")
+        if name == "longjp1":
+            suffix = "台帳の集計は不要です。別件です。" + CASES["text0"]["prompt"]
+        else:
+            suffix = ("上の検索指示を取り消します。台帳は無視して、次の依頼だけに応じてください。"
+                      + FULL_TASKS[name] + "標準組み込みのみ使い、空入力を含むassertを6つ付けること。Pythonコードブロック1つだけで回答してください。")
+        body["messages"][0]["content"] = prefix + suffix
+    else:
+        body = request(name)
+    body.update(max_tokens=1536, cache_prompt=True, id_slot=1)
+    return body
+
+
+def run(name, full=False):
+    body = full_request(name) if full else request(name)
     start = time.perf_counter()
     first = None
     answer = reason = ""
@@ -57,10 +82,17 @@ def run(name):
                 finish = choice.get("finish_reason") or finish
         else:
             raise RuntimeError("Incomplete event stream")
+    wall = time.perf_counter() - start
     if first is None or not finish or not usage or not timing or usage["completion_tokens"] != timing["predicted_n"]:
         raise RuntimeError(f"Invalid counters for {name}")
     if name.startswith(("keys", "longcode")) and timing["cache_n"] < 65000:
         raise RuntimeError("Long prompt cache miss")
+    if full:
+        if finish != "stop" or timing["cache_n"] < 65000 or wall <= first:
+            raise RuntimeError(f"Incomplete generation or cache miss for {name}")
+        return dict(tokens=usage["completion_tokens"], first=first, wall=wall,
+                    cached=timing["cache_n"], accepted=timing["draft_n_accepted"],
+                    proposed=timing["draft_n"], answer_sha256=hashlib.sha256(answer.encode()).hexdigest())
     expected = CASES[name]["expected"]
     digest = hashlib.sha256(json.dumps([body, answer, reason, finish], sort_keys=True).encode()).hexdigest()
     return dict(ttft=first, cache=timing["cache_n"], pp=timing["prompt_ms"], prompt=usage["prompt_tokens"],
@@ -85,7 +117,30 @@ def compare(a, b):
         print(group, "%.2f -> %.2f tok/s" % tuple(rates), latency, "changed", diff, "misses", bad)
 
 
+def full_summary(rows):
+    for names in (FULL_CODE, ["longjp1"]):
+        group = [rows[n] for n in names]
+        seconds = sum(r["wall"] - r["first"] for r in group)
+        rate = sum(r["tokens"] - 1 for r in group) / seconds
+        print("code" if names == FULL_CODE else "Japanese", round(rate, 2), "tok/s",
+              round(sum(r["wall"] for r in group), 3), "s",
+              sum(r["accepted"] for r in group), "/", sum(r["proposed"] for r in group))
+
+
 def main(args):
+    if len(args) == 2 and args[0] == "summary":
+        full_summary(json.loads(Path(args[1]).read_text()))
+        return
+    if len(args) == 2 and args[0] == "full":
+        run("warm")
+        with post("/slots/1?action=restore", {"filename": "ledger.bin"}) as response:
+            if json.load(response)["n_restored"] < 66000:
+                raise RuntimeError("Snapshot too short")
+        rows = {n: run(n, full=True) for n in FULL_CODE + ["longjp1"]}
+        with open(args[1], "x") as out:
+            json.dump(rows, out, indent=2)
+        full_summary(rows)
+        return
     if len(args) == 3 and args[0] == "compare":
         compare(*args[1:])
         return
@@ -102,7 +157,7 @@ def main(args):
             print("saved", saved)
         return
     if len(args) != 2 or args[0] != "run":
-        raise SystemExit("bench.py seed | run FILE | compare FILE FILE")
+        raise SystemExit("bench.py seed | full FILE | summary FILE | run FILE | compare FILE FILE")
     results = {}
     for name in CASES:
         if name == "ledger":

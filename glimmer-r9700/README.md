@@ -6,9 +6,30 @@
 
 **gfx1201 専用。** この WMMA パッチは RDNA4 のデータ配置を前提とする。複数アーキテクチャ向けの一括ビルド、RDNA3、CUDA には適用しない。
 
-## 現行版の比較・24件（2026-12-21）
+## 推奨版 F · 長文での投機幅制御（2026-12-21）
 
-**推奨は B。** 符号付き整数乗算への変更で総合の生成速度が 0.55% 上がり、出力ハッシュは全件一致した。A は3回、B は2回の測定で差は小さい。4行検証を加えると投機採用率は上がったが、日本語メールが遅くなった。
+B（i24）に [long-adaptive](patches/long-adaptive.patch) を追加する。両版とも本体とドラフトに同じ Q4_K を使い、270 W、262,144トークン×2レーン、RAMキャッシュ64 GiB。llama.cpp の投機制御だけを変更した。Shelf は設計の参考にしており、実行時のインストールは不要。
+
+| 約66Kの台帳を復元後 | B | F |
+|---|---:|---:|
+| Python 5件の完答速度（tok/s） | 103.98 | **115.89** |
+| 合計完了時間（秒） | 31.776 | **28.935** |
+| 出力トークン数 | 2,911 | 2,909 |
+| 採用数 / 提案数 | 2,334 / 4,004 | 2,429 / 5,020 |
+| 日本語説明文（tok/s） | 37.15 | 38.21 |
+| 日本語説明文（秒） | 20.27 | 16.47 |
+
+B→Fの順に各1回、温度0、上限1,536トークン。集計の類題3件、区間統合、重複除去の全件で生成速度が向上。完了時間は4件短縮し、1件は0.10秒延びた。コード本文の完全一致は1/5。実行前に内容を確認し、両版とも各問で生成したassert 6件とランダム入力100件に合格した。集計のテストでは同一時刻の競合は扱っていない。日本語は729→605トークンに短くなった影響も大きい。
+
+速度はAPIの生成数から各回答の先頭1トークンを引いた合計を、最初の推論または本文の受信後にかかった合計秒数で割った。完了時間には最初の待ちも含む。別枠で集計3件を256トークンに制限すると73.50→78.26 tok/s。24件のうち厳密採点した17件は両版とも全問正解。以下の以前の比較とは計時方法や出力上限が異なる。
+
+### Fの幅の決め方
+
+位置8,192以降、単独の温度0で候補15個分の余裕がある場合に、起点を含む8行から開始。毎回、分子と分母を0.85倍し、分子に採用数、分母に採用数と最初の棄却があればその1件を加える。比を継続確率 p とし、4回観測後に期待進捗比 1 + p⁸ が1.16を超えると16行、1.11以下で8行に戻す。16行のときも従来の信頼度判定で8行に絞れる。履歴はリクエストごとに初期化。短文・サンプリング・同時ドラフトの制御は従来どおり。閾値は実機の検証時間に合わせて調整する。
+
+## 以前のi24比較・24件（2026-12-21）
+
+**この比較では B を採用した。** 符号付き整数乗算への変更で総合の生成速度が 0.55% 上がり、出力ハッシュは全件一致した。A は3回、B は2回の測定で差は小さい。4行検証を加えると投機採用率は上がったが、日本語メールが遅くなった。
 
 | 版 | 回数 | 総合 | コード | 日本語メール | 約66K復元後のコード | 採用率 | 各回のA0との出力一致 |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -45,7 +66,7 @@ llama.cpp は GGUF Q4_K・ROCm 7.2.4・262,144 × 2レーン、公式版は PTN 
 
 別の試験で、同じ llama.cpp 版の復元後のコード生成は **80.20 tok/s**（6件、計1,536トークン）。サーバーの生成時間で計算し、復元時間を除いた。公式版はこの長さで測定していない。WMMA の入力共有と合流並列化を追加した試作版は、長文を含む48件全体で 76.095 → 76.257 tok/s（+0.21%）。出力のハッシュは48件とも一致したが、差が小さいため公開パッチには含めていない。
 
-## どこを変えたか
+## 基本の3パッチ（Fでは長文の幅制御を上書き）
 
 1. [width](patches/width.patch) は DFlash-2 のブロック長16、最大幅15、確率的検証オフで動作。投機中の系列が1本、温度0、開始位置8,192未満なら幅15、それ以外は7。境界は経験値。2レーン構成でも単独利用時に広げられる。
 2. [sampler](patches/sampler.patch) は AVX2 と libstdc++ の対象経路で、top-k が64以下なら先頭8,192候補を64群に分ける。各群最大値の最小を下限にすれば、少なくとも64候補が下限以上。後続の下限未満だけを除き、同点と順序を保つ。適用条件はパッチ参照。
@@ -120,7 +141,7 @@ python3 bench.py compare results/upstream/A1.json results/upstream/B1.json
 
 このディレクトリから Bash で実行。Linux、ROCm、CMake、Ninja、Git、GNU patch が必要。
 
-下のループは現行比較の A と B をビルドする。試験版も必要なら arm の一覧に C D E を追加する。初回の 8142a9c7 比較は A が sampler と width、B はそこに mmq のみを追加。
+下のループは B と F をビルドする。以前のi24比較には A と B を使う。試験版も必要なら arm の一覧に C D E を追加する。初回の 8142a9c7 比較は A が sampler と width、B はそこに mmq のみを追加。
 
 ```bash
 set -euo pipefail
@@ -129,7 +150,7 @@ work=$(mktemp -d)
 slots="$work/slots"
 mkdir -m 700 "$slots"
 rev=6a72ead8115d17ffe8d37bd32d49cd1135548f96
-for arm in A B; do
+for arm in B F; do
     src="$work/$arm"
     git init -q "$src"
     git -C "$src" fetch --depth=1 https://github.com/ggml-org/llama.cpp.git "$rev"
@@ -138,6 +159,7 @@ for arm in A B; do
     case "$arm" in
         A) ;;
         B) series+=(i24) ;;
+        F) series+=(i24 long-adaptive) ;;
         C) series+=(i24 four-row) ;;
         D) series+=(four-row) ;;
         E) series+=(i24 four-row four-row-ffn) ;;
@@ -167,21 +189,22 @@ serve() {
     --host 127.0.0.1 --port 18119 --spec-type draft-dflash2 --spec-draft-n-max 15 \
     -ngld 99 --slot-save-path "$slots/"
 }
-serve A
+serve B
 ```
 
 別端末でこのディレクトリから順に実行。seed はスロット1の ledger.bin を書くため、実利用サーバーと共用しない。保存先に約1.3 GB必要。
 
 ```bash
 python3 bench.py seed
-# サーバー側で A を停止して serve A で再起動し、初期状態を揃える。
-python3 bench.py run a.json
-# サーバー側で A を停止し、同じ work と slots を使って serve B を起動。seed は繰り返さない。
-python3 bench.py run b.json
-python3 bench.py compare a.json b.json
+# Restart B / B を再起動
+python3 bench.py full b.json
+# Stop B and run serve F with the same slots / B を止めて同じ slots で serve F を実行
+python3 bench.py full f.json
+python3 bench.py summary results/long-adaptive/B.json
+python3 bench.py summary results/long-adaptive/F.json
 ```
 
-changed は一致しなかったケース、misses は正解付きケースでの各側の誤答。復元失敗や計数不一致では停止する。別の環境やサンプリング条件では出力が変わり得る。完了後はサーバーを停止し、一時ディレクトリの管理は手元で行う。
+full は計時・件数・回答ハッシュのみ保存し、生成コードの実行や採点は行わない。従来の短い出力の試験は各版の再起動後に `python3 bench.py run FILE`、最後に `python3 bench.py compare FILE1 FILE2` を使う。6パッチ適用後の4ファイルは実測ソースとバイト一致。実測した両版には起動時の先読みとスケジューリングのローカル変更もある。公開構成単独での再計測は未実施。
 
 ## 公式版を R9700 で起動する
 
@@ -222,7 +245,8 @@ GPU とポート18119を空けてから起動する。幅7を試すときは Ctr
 
 ## 参考にしたプロジェクト
 
+- [kusuriya-labs/Shelf](https://github.com/kusuriya-labs/shelf) · [dflash2_adaptive_state.h @ 3b37e8f1](https://github.com/kusuriya-labs/shelf/blob/3b37e8f19dc0632fdebd066cc4031d97343c8730/include/shelf/runtime/dflash2/dflash2_adaptive_state.h)（MIT）の採用率推定と期待進捗の考え方を参考にした。閾値と信頼度判定はこのレシピ用。
 - [Citri の RX 7900 XTX ベンチマーク](https://github.com/kazuho/citri-museglimmer15-rx7900xtx/blob/ac5aaf9aaeeeb864cbed008a10cb0c4a49a18d91/benchmark-muse-glimmer.md) は実装後に参照。投機検証1回の所要時間と、その回に採用されたトークン数を分けて見る際に参考にした。
 - [glimmer-turbo](https://github.com/NevermindNilas/glimmer-turbo/tree/ae78e6a8d62210a5c3fa80c8fb906c81b1fa807c) の RTX 3090 向け最適化は、INT4 の格納方法と長文時の Attention の処理分担を調査するきっかけになった。
 
-両プロジェクトからのコード移植はない。GPU・実装・入力条件が異なるため、上表には同一の R9700 で測った値だけを掲載した。
+いずれも設計の参考とし、コードの移植はない。GPU・実装・入力条件が異なるため、上表には同一の R9700 で測った値だけを掲載した。

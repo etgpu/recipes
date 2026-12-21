@@ -6,9 +6,30 @@
 
 **Build for gfx1201 only.** The WMMA patch assumes the RDNA4 fragment layout. Do not use it for multi-target binaries, RDNA3 or CUDA.
 
-## Current build · 24 cases · 2026-12-21
+## Recommended build F · long-context DFlash-2 · 2026-12-21
 
-**Use B.** The signed integer multiply improved pooled decode by 0.55% with matching output digests. The gain was small across two B runs and three A runs. Adding four-row verification raised draft acceptance but slowed Japanese email.
+Apply [long-adaptive](patches/long-adaptive.patch) after build B (i24). Both use the same Q4_K target and draft weights, 270 W, two 262,144-token slots and 64 GiB of host prompt cache. Only the llama.cpp draft controller changed. Shelf is a design reference and is not required at runtime.
+
+| After restoring ~66K tokens | B | F |
+|---|---:|---:|
+| Five Python completions (tok/s) | 103.98 | **115.89** |
+| Total wall time (s) | 31.776 | **28.935** |
+| Output tokens | 2,911 | 2,909 |
+| Drafts accepted / proposed | 2,334 / 4,004 | 2,429 / 5,020 |
+| Japanese prose (tok/s) | 37.15 | 38.21 |
+| Japanese prose (s) | 20.27 | 16.47 |
+
+One paired run, B then F, temperature 0, up to 1,536 tokens per response. Three variants of a grouping task, interval merging and deduplication all decoded faster. Four finished sooner and one took 0.10 s longer. Only one code answer matched verbatim. Both builds passed six generated assertions per task and 100 randomized checks per task with manual review before execution. The grouping tests used distinct timestamps. The Japanese answer shortened from 729 to 605 tokens, explaining much of the time gain.
+
+Decode rate is the sum of API completion tokens minus one per request divided by total time after the first reasoning or content delta. Wall time includes that initial wait. In a separate 256-token test on the three grouping prompts, the pooled rate went from 73.50 to 78.26 tok/s. Both builds passed 17/17 exact checks in the 24-case suite. The older tables below use different timing or output limits.
+
+### How F chooses a width
+
+From position 8,192, a single greedy drafting sequence with room for 15 proposals starts with 8 rows including the anchor. Decay both counts by 0.85 each round, then add accepted drafts to the numerator and accepted drafts plus the first rejection, if any, to the denominator. Their ratio p estimates continuation probability. After four observations, widen when the estimated progress ratio 1 + p⁸ exceeds 1.16 and narrow at 1.11 or below. The existing confidence check can still trim 16 rows to 8. State resets per request. Short prompts, sampling and concurrent drafting retain their prior rules. Tune thresholds against local round costs.
+
+## Earlier i24 comparison · 24 cases · 2026-12-21
+
+**B won this earlier comparison.** The signed integer multiply improved pooled decode by 0.55% with matching output digests. The gain was small across two B runs and three A runs. Adding four-row verification raised draft acceptance but slowed Japanese email.
 
 | Build | Runs | Overall | Code | Japanese email | Code after 66K restore | Accepted | Digests matching A0 per run |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -45,7 +66,7 @@ llama.cpp used GGUF Q4_K, ROCm 7.2.4 and two 262,144-token slots. The official r
 
 In a separate test, the same llama.cpp build generated code at **80.20 tok/s** across six requests (1,536 tokens), using server decode time and excluding restoration. We did not test the official runtime at this length. An experimental variant with shared WMMA inputs and parallel reduction increased throughput across all 48 requests including long prompts from 76.095 to 76.257 tok/s (+0.21%). All 48 output digests matched. We left this small gain out of the published patches.
 
-## What changed
+## Base patches (F overrides the long-context width policy)
 
 1. [Adaptive draft width](patches/width.patch). For DFlash-2 with a block size of 16, a maximum draft of 15 and probabilistic verification disabled, propose 15 tokens if one sequence is drafting at temperature zero below position 8,192. Otherwise propose seven. The threshold is a heuristic.
 2. [CPU top-k filtering](patches/sampler.patch). On the eligible AVX2 and libstdc++ path with k ≤ 64, partition the first 8,192 candidates into 64 groups. The smallest group maximum is a lower bound on the 64th largest score. Discard later candidates strictly below that bound, preserving ties and order. See the patch for the exact guards.
@@ -122,7 +143,7 @@ The patches modify common/sampling.cpp, common/speculative.cpp, ggml/src/ggml-cu
 
 Run from this directory in Bash with Linux, ROCm, CMake, Ninja, Git and GNU patch.
 
-The loop builds current A and B. Append C D E to the arm list for the experimental variants. For the original 8142a9c7 comparison use sampler and width for A, adding only mmq for B.
+Build B and F for the current comparison. Use A and B for the earlier i24 test. Append C D E to the arm list for the experimental variants. For the original 8142a9c7 comparison use sampler and width for A, adding only mmq for B.
 
 ```bash
 set -euo pipefail
@@ -131,7 +152,7 @@ work=$(mktemp -d)
 slots="$work/slots"
 mkdir -m 700 "$slots"
 rev=6a72ead8115d17ffe8d37bd32d49cd1135548f96
-for arm in A B; do
+for arm in B F; do
     src="$work/$arm"
     git init -q "$src"
     git -C "$src" fetch --depth=1 https://github.com/ggml-org/llama.cpp.git "$rev"
@@ -140,6 +161,7 @@ for arm in A B; do
     case "$arm" in
         A) ;;
         B) series+=(i24) ;;
+        F) series+=(i24 long-adaptive) ;;
         C) series+=(i24 four-row) ;;
         D) series+=(four-row) ;;
         E) series+=(i24 four-row four-row-ffn) ;;
@@ -169,21 +191,22 @@ serve() {
     --host 127.0.0.1 --port 18119 --spec-type draft-dflash2 --spec-draft-n-max 15 \
     -ngld 99 --slot-save-path "$slots/"
 }
-serve A
+serve B
 ```
 
 From another terminal in this directory, run these steps in order. Reserve about 1.3 GB of snapshot storage. The seed step writes ledger.bin from slot 1. Use a dedicated instance and a fresh slot directory.
 
 ```bash
 python3 bench.py seed
-# Stop A and run serve A again in the server shell.
-python3 bench.py run a.json
-# Stop A and run serve B with the same work and slots directories. Do not seed again.
-python3 bench.py run b.json
-python3 bench.py compare a.json b.json
+# Restart B / B を再起動
+python3 bench.py full b.json
+# Stop B and run serve F with the same slots / B を止めて同じ slots で serve F を実行
+python3 bench.py full f.json
+python3 bench.py summary results/long-adaptive/B.json
+python3 bench.py summary results/long-adaptive/F.json
 ```
 
-The comparator lists digest differences under changed and failed exact answers for each build under misses. The runner stops on a failed restore or inconsistent counters. Sampling and hardware differences may affect outputs. Stop the test server afterwards.
+The full runner saves timings, counters and answer hashes only. It does not execute or grade generated code. For the older short-output suite use `python3 bench.py run FILE` on each restarted build, then `python3 bench.py compare FILE1 FILE2`. The six patches reproduced all four measured source files byte for byte. Both measured servers also used local startup and scheduling changes. The standalone recipe has not been benchmarked separately.
 
 ## Run the official runtime on an R9700
 
@@ -224,7 +247,8 @@ In another terminal, run `curl -fsS http://127.0.0.1:18119/v1/models` and use th
 
 ## Related work
 
+- [kusuriya-labs/Shelf](https://github.com/kusuriya-labs/shelf) · [dflash2_adaptive_state.h @ 3b37e8f1](https://github.com/kusuriya-labs/shelf/blob/3b37e8f19dc0632fdebd066cc4031d97343c8730/include/shelf/runtime/dflash2/dflash2_adaptive_state.h) (MIT) informed the acceptance estimator and expected progress model. The thresholds and confidence check are specific to this recipe.
 - [Citri on RX 7900 XTX](https://github.com/kazuho/citri-museglimmer15-rx7900xtx/blob/ac5aaf9aaeeeb864cbed008a10cb0c4a49a18d91/benchmark-muse-glimmer.md) helped us compare time per verification round with tokens accepted per round after implementation.
 - [glimmer-turbo](https://github.com/NevermindNilas/glimmer-turbo/tree/ae78e6a8d62210a5c3fa80c8fb906c81b1fa807c) informed our investigation of INT4 storage and long-context attention scheduling.
 
-We took no code from either project. All measurements here are from the R9700.
+We implemented the changes independently. All measurements here are from the R9700.

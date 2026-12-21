@@ -1,0 +1,56 @@
+{
+  "longcode0": {
+    "tokens": 849,
+    "first": 0.8613854460418224,
+    "wall": 7.926217436091974,
+    "cached": 66327,
+    "accepted": 717,
+    "proposed": 1484,
+    "answer_sha256": "31eae2b071fc125461412c55d3efd3874f70839550a62b38e658fb47b2debce5"
+  },
+  "longcode1": {
+    "tokens": 778,
+    "first": 0.7585928540211171,
+    "wall": 7.55829758499749,
+    "cached": 66367,
+    "accepted": 649,
+    "proposed": 1360,
+    "answer_sha256": "00e882cba4e12f23b9edcadd8a36f62a7f04f840b26ef1fc7bc06de98a0f3609"
+  },
+  "longcode2": {
+    "tokens": 658,
+    "first": 0.8170502099674195,
+    "wall": 6.085057412041351,
+    "cached": 66367,
+    "accepted": 556,
+    "proposed": 1059,
+    "answer_sha256": "5abfd7ed3908fe9e693c590b22729f58c9078902fc8329dc3b761364522da822"
+  },
+  "ranges": {
+    "tokens": 349,
+    "first": 0.7599806189537048,
+    "wall": 3.9351532789878547,
+    "cached": 66367,
+    "accepted": 288,
+    "proposed": 620,
+    "answer_sha256": "c5e8e743cc1fb6817130bd0cbcd62475428df4858e83c32089ab024811e8a411"
+  },
+  "recent": {
+    "tokens": 275,
+    "first": 0.6799828261137009,
+    "wall": 3.430652230978012,
+    "cached": 66388,
+    "accepted": 219,
+    "proposed": 497,
+    "answer_sha256": "a779148ccdf869a231b298d8df5efbe835946c26a5923df885993215592b4145"
+  },
+  "longjp1": {
+    "tokens": 605,
+    "first": 0.662594951922074,
+    "wall": 16.469761102925986,
+    "cached": 66387,
+    "accepted": 279,
+    "proposed": 2291,
+    "answer_sha256": "48062094f38fd6544ac750dacb9c58f96232313b21378b8300d92a0fee995f16"
+  }
+}
