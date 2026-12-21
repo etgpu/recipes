@@ -1,0 +1,16 @@
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -1737,7 +1737,12 @@
+ 
+             const int32_t n = (int32_t) dp.pos0;
+ 
+-            const int32_t n_draft = params.n_max;
++            // Keep the verified 7-token policy on sampled turns, longer contexts
++            // and shared batches. Always use the same shape across active sequences.
++            const bool large = params.n_max == 15 && block_size == 16 && !params.probabilistic;
++            const bool short_greedy = large && dp.temp == 0.f && n < 8192 &&
++                std::count_if(dparams.begin(), dparams.end(), [](const auto & p) { return p.drafting; }) == 1;
++            const int32_t n_draft = large && !short_greedy ? 7 : params.n_max;
+             const int32_t n_block_tokens = n_draft + 1;
+             i_block_beg[seq_id] = batch.size();
+             n_block    [seq_id] = n_block_tokens;

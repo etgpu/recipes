@@ -1,0 +1,87 @@
+--- a/common/sampling.cpp
++++ b/common/sampling.cpp
+@@ -109,6 +109,46 @@
+     std::vector<T> data;
+ };
+ 
++#include <immintrin.h>
++// Keep the first 8192 in order. Each of 64 disjoint groups contributes
++// one score >= cutoff, so later scores below it can never enter the heap.
++__attribute__((target("avx2"))) static bool pack_scores(const float * x, int n, std::vector<llama_token_data> & dst) {
++    constexpr int prefix = 8192;
++    __m256 peaks[8];
++    for (auto & v : peaks) v = _mm256_set1_ps(-INFINITY);
++    int bad = 0;
++    for (int i=0; i<prefix; i+=64) {
++        for (int j=0; j<8; ++j) {
++            const auto a = _mm256_loadu_ps(x+i+8*j);
++            bad |= _mm256_movemask_ps(_mm256_cmp_ps(a,a,_CMP_UNORD_Q));
++            peaks[j] = _mm256_max_ps(peaks[j], a);
++        }
++    }
++    float cutoff = INFINITY;
++    for (auto v : peaks) {
++        float b[8];
++        _mm256_storeu_ps(b,v);
++        for (float y : b) cutoff = std::min(cutoff,y);
++    }
++    if (bad || !std::isfinite(cutoff)) return false;
++    dst.resize(prefix);
++    for (int i=0;i<prefix;++i) dst[i]={i,x[i],0.f};
++    const auto cut = _mm256_set1_ps(cutoff);
++    int i=prefix;
++    for (; i<=n-8; i+=8) {
++        const auto a = _mm256_loadu_ps(x+i);
++        unsigned mask = _mm256_movemask_ps(_mm256_cmp_ps(a,cut,_CMP_NLT_UQ));
++        while (mask) {
++            int id=i+__builtin_ctz(mask);
++            if (std::isnan(x[id])) return false;
++            dst.push_back({id,x[id],0.f});
++            mask &= mask-1;
++        }
++    }
++    for (;i<n;++i) dst.push_back({i,x[i],0.f});
++    return true;
++}
++
+ struct common_sampler {
+     common_params_sampling params;
+ 
+@@ -156,6 +196,37 @@
+         } else {
+             const auto * logits = llama_get_logits_ith(ctx, idx);
+             GGML_ASSERT(logits != nullptr);
++            int ns = 0;
++            llama_vocab_get_suppress_tokens(vocab,&ns);
++            bool safe = !ns && !grmr && (!rbudget || common_reasoning_budget_get_state(rbudget)!=REASONING_BUDGET_FORCING)
++                && params.logit_bias.empty() && !params.backend_sampling && params.mirostat==0 &&
++                params.top_k>0 && params.top_k<=64 && params.n_probs==0 && n_vocab>=65536 &&
++                params.penalty_repeat==1.f && params.penalty_freq==0.f && params.penalty_present==0.f &&
++                params.dry_multiplier==0.f && params.top_n_sigma<=0.f && __builtin_cpu_supports("avx2");
++            bool pack=false;
++            if (safe) for (auto s : params.samplers) {
++                if (s==COMMON_SAMPLER_TYPE_TOP_K) { pack=true; break; }
++                if (s!=COMMON_SAMPLER_TYPE_PENALTIES && s!=COMMON_SAMPLER_TYPE_DRY && s!=COMMON_SAMPLER_TYPE_TOP_N_SIGMA) break;
++            }
++            static thread_local int reported = 0;
++            static const bool verify = std::getenv("GLIMMER_VERIFY_PACK") != nullptr;
++            if (verify && !reported) fprintf(stderr,"PACK gate %d suppress %d grammar %d budget %d bias %zu k %d vocab %d\n",pack,ns,!!grmr,!!rbudget,params.logit_bias.size(),params.top_k,n_vocab);
++            if (verify && !pack) reported=8;
++            if (pack && pack_scores(logits,n_vocab,cur)) {
++                if (verify && reported < 8) {
++                    std::vector<llama_token_data> all(n_vocab), subset=cur;
++                    for (int j=0;j<n_vocab;j++) all[j]={j,logits[j],0.f};
++                    auto sortk=[&](std::vector<llama_token_data> & v) {
++                        std::partial_sort(v.begin(),v.begin()+params.top_k,v.end(),[](const llama_token_data & a,const llama_token_data & b){return a.logit>b.logit;});
++                    };
++                    sortk(all);sortk(subset);
++                    for (int j=0;j<params.top_k;j++) GGML_ASSERT(all[j].id==subset[j].id && all[j].logit==subset[j].logit);
++                    fprintf(stderr,"PACK matched %d of %d, retained %zu\n",params.top_k,n_vocab,cur.size());
++                    reported++;
++                }
++                cur_p = { cur.data(), cur.size(), -1, false };
++                return;
++            }
+             cur.resize(n_vocab);
+             for (llama_token token_id = 0; token_id < n_vocab; token_id++) {
+                 cur[token_id] = llama_token_data{token_id, logits[token_id], 0.0f};

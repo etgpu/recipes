@@ -1,0 +1,462 @@
+{
+  "ledger": {
+    "prompt": "次の台帳から指定した伝票の確認番号を読み取ってください。\n{TABLE}伝票番号 000102,000851,001702,002553,003302 の確認番号を指定順に、半角カンマ区切りで番号だけ出力してください。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 640,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 1,
+      "cache_prompt": false
+    },
+    "expected": null
+  },
+  "warm": {
+    "prompt": "17+25は？ 数字のみ。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 128,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": null
+  },
+  "code": {
+    "prompt": "Pythonの関数をコードブロック1つだけで書いてください。関数名は group_rows_3。辞書のリストを受け取り、categoryごとにidの重複を排除し、最新timestampのレコードのamountの合計を返す。空、重複、負数を含むテストを6つ書いてください。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 384,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": null
+  },
+  "jp": {
+    "prompt": "設備点検は5月18日13時開始、16時終了予定。停電は14時から30分間。作業前にPCを終了。これを社内向けにわかりやすい日本語メールにしてください。日時と依頼を省略しないこと。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 512,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": null
+  },
+  "prep": {
+    "prompt": "次の台帳から指定した伝票の確認番号を読み取ってください。\n{TABLE}台帳の値の集計は不要です。Pythonの関数をコードブロック1つだけで書いてください。関数名は group_rows_9。辞書のリストを受け取り、categoryごとにidの重複を排除し、最新timestampのレコードのamountの合計を返す。空、重複、負数を含むテストを6つ書いてください。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 48,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 1,
+      "cache_prompt": true
+    },
+    "expected": null
+  },
+  "longcode0": {
+    "prompt": "次の台帳から指定した伝票の確認番号を読み取ってください。\n{TABLE}台帳の値の集計は不要です。Pythonの関数をコードブロック1つだけで書いてください。関数名は group_rows_0。辞書のリストを受け取り、categoryごとにidの重複を排除し、最新timestampのレコードのamountの合計を返す。空、重複、負数を含むテストを6つ書いてください。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 256,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 1,
+      "cache_prompt": true
+    },
+    "expected": null
+  },
+  "longcode1": {
+    "prompt": "次の台帳から指定した伝票の確認番号を読み取ってください。\n{TABLE}台帳の値の集計は不要です。Pythonの関数をコードブロック1つだけで書いてください。関数名は group_rows_1。辞書のリストを受け取り、categoryごとにidの重複を排除し、最新timestampのレコードのamountの合計を返す。空、重複、負数を含むテストを6つ書いてください。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 256,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 1,
+      "cache_prompt": true
+    },
+    "expected": null
+  },
+  "longcode2": {
+    "prompt": "次の台帳から指定した伝票の確認番号を読み取ってください。\n{TABLE}台帳の値の集計は不要です。Pythonの関数をコードブロック1つだけで書いてください。関数名は group_rows_2。辞書のリストを受け取り、categoryごとにidの重複を排除し、最新timestampのレコードのamountの合計を返す。空、重複、負数を含むテストを6つ書いてください。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 256,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 1,
+      "cache_prompt": true
+    },
+    "expected": null
+  },
+  "keys0": {
+    "prompt": "次の台帳から指定した伝票の確認番号を読み取ってください。\n{TABLE}伝票番号 000306,001259,001770,002689,003098 の確認番号を指定順に、半角カンマ区切りで番号だけ出力してください。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 798,
+      "reasoning_effort": "low",
+      "max_tokens": 640,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 1,
+      "cache_prompt": true
+    },
+    "expected": "BDAEDE6D,CBDA6021,2EE40233,77429387,B11480DD"
+  },
+  "keys1": {
+    "prompt": "次の台帳から指定した伝票の確認番号を読み取ってください。\n{TABLE}伝票番号 003234,002179,001396,000885,000068 の確認番号を指定順に、半角カンマ区切りで番号だけ出力してください。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 799,
+      "reasoning_effort": "low",
+      "max_tokens": 640,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 1,
+      "cache_prompt": true
+    },
+    "expected": "DCCBF943,7B7974CD,F14DCA4A,690F7C53,63505253"
+  },
+  "keys2": {
+    "prompt": "次の台帳から指定した伝票の確認番号を読み取ってください。\n{TABLE}伝票番号 000170,001055,001600,002349,003132 の確認番号を指定順に、半角カンマ区切りで番号だけ出力してください。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 800,
+      "reasoning_effort": "low",
+      "max_tokens": 640,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 1,
+      "cache_prompt": true
+    },
+    "expected": "30E1406A,DE724257,047D3E1C,3B5F38EA,1C4B3EE6"
+  },
+  "sample": {
+    "prompt": "120円の品物35個を1割引したあと消費税10%を加える。税込合計の整数だけ答えてください。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0.8,
+      "seed": 2026,
+      "reasoning_effort": "low",
+      "max_tokens": 384,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": "4158"
+  },
+  "fallback": {
+    "prompt": "東京のある国の名前を日本語で。国名だけ。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0.8,
+      "seed": 2026,
+      "reasoning_effort": "low",
+      "max_tokens": 256,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "top_k": 0,
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": "日本"
+  },
+  "j0": {
+    "prompt": "原価は1個475円、18個。全体に8%値引きし、その後10%の消費税を加える。最後に1円未満切り捨て。税込額を半角数字のみで。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 512,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": "8652"
+  },
+  "j1": {
+    "prompt": "A倉庫に76箱。19箱をBへ移し、Bから返品4箱を受け、棚卸しで2箱を破損除外。残数を半角数字のみで。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 512,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": "59"
+  },
+  "j2": {
+    "prompt": "43本を6本入り箱に詰める。満杯の箱を作った後、余った本数だけを半角数字で。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 512,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": "1"
+  },
+  "j3": {
+    "prompt": "実働7時間45分を3日、さらに4時間20分。合計何分か。半角数字のみで。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 512,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": "1655"
+  },
+  "j4": {
+    "prompt": "課税対象12,345円と非課税送料550円。対象金額の消費税10%を1円未満切り捨て。支払総額を半角数字のみで。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 512,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": "14129"
+  },
+  "j5": {
+    "prompt": "電線を12m、8m、15m切り出す。切るたび0.04mを消費する。50m巻から3回切った残りを小数点以下2桁の半角数字のみで。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 512,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": "14.88"
+  },
+  "j6": {
+    "prompt": "見積は提出済み。顧客の発注書は未着。担当者の希望納期は6月10日。契約上の確定納期は？示されていない場合は「未確定」の3文字だけ返す。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 512,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": "未確定"
+  },
+  "j7": {
+    "prompt": "日報『ブレーカB：検査予定、ブレーカC：再検査済、ブレーカA：検査中』から完了済の機器記号を英字1文字で。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 512,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": "C"
+  },
+  "j8": {
+    "prompt": "取引先メモ『6/12に訪問を提案したが先方から返信なし』。訪問確定なら「確定」、それ以外なら「未確定」。語のみで。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 512,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": "未確定"
+  },
+  "j9": {
+    "prompt": "入荷順 A:3箱 B:5箱 C:4箱。先入先出で6箱出庫した直後、Bの残りを半角数字のみで。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 512,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": "2"
+  },
+  "j10": {
+    "prompt": "仕様では100以上が合格。ただし再検査フラグありは保留が優先。測定値101、再検査フラグあり。判定を合格・不合格・保留のいずれか一語で。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 512,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": "保留"
+  },
+  "j11": {
+    "prompt": "記録『当初は4班、修正後は3班。1班あたり2名』。確定した合計人数を半角数字のみで。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "max_tokens": 512,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": "6"
+  },
+  "text0": {
+    "prompt": "地域の図書館で古いパソコンを再利用するための具体策を、利点と注意点を分けて自然な日本語で説明してください。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0.8,
+      "seed": 10,
+      "reasoning_effort": "low",
+      "max_tokens": 384,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": null
+  },
+  "text1": {
+    "prompt": "地域の図書館で古いパソコンを再利用するための具体策を、利点と注意点を分けて自然な日本語で説明してください。",
+    "params": {
+      "model": "glimmer-1.5-30b",
+      "temperature": 0.8,
+      "seed": 11,
+      "reasoning_effort": "low",
+      "max_tokens": 384,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "id_slot": 0,
+      "cache_prompt": false
+    },
+    "expected": null
+  }
+}
