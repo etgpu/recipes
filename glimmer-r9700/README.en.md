@@ -1,0 +1,142 @@
+# Muse Glimmer 1.5 30B + DFlash-2 on Radeon AI PRO R9700
+
+[日本語](README.md) | English
+
+**Build for gfx1201 only.** The WMMA patch assumes the RDNA4 fragment layout. Do not use it for multi-target binaries, RDNA3 or CUDA.
+
+## What changed
+
+1. [Adaptive draft width](patches/width.patch). For DFlash-2 with a block size of 16, a maximum draft of 15 and probabilistic verification disabled, propose 15 tokens if one sequence is drafting at temperature zero below position 8,192. Otherwise propose seven. The threshold is a heuristic.
+2. [CPU top-k filtering](patches/sampler.patch). On the eligible AVX2 and libstdc++ path with k ≤ 64, partition the first 8,192 candidates into 64 groups. The smallest group maximum is a lower bound on the 64th largest score. Discard later candidates strictly below that bound, preserving ties and order. See the patch for the exact guards.
+
+### Faster Q4_K quantized matrix multiplication
+
+The third patch, [mmq.patch](patches/mmq.patch), targets the matrix multiplications the main model runs to verify DFlash-2 proposals. Seven or fifteen proposed tokens plus one input token give eight or sixteen columns. Each GPU lane unpacks only the 16 bytes it needs from a 32-byte chunk. The dispatcher checks the inner dimension K at runtime. Physical memory traffic can change by a different amount.
+
+The fast path requires contiguous rows and output, one channel and sample, 8 or 16 columns, and a K→M shape of 6656→19968, 19968→6656 or 6656→4096. The vocabulary projection keeps its original kernel.
+
+With the first two patches held fixed, this change increased code generation from **100.57 to 106.40 tok/s (+5.8%)** and code generation after restoring a 66K context from **76.13 to 80.38 tok/s (+5.6%)**.
+
+Median GPU kernel time for each shape on the original pinned build, 36 samples per variant. The six shapes produced 11,760 bitwise matches on identical GPU inputs. The 202,048-row vocabulary projection slowed down in a separate probe (8 columns, 1,279.40 → 1,293.86 µs), so it retains the original implementation.
+
+|Columns / 列数|Output rows / 出力行数|Original (µs)|Narrow loads (µs)|
+|---:|---:|---:|---:|
+|8|4,096|35.26|30.04|
+|8|6,656|142.88|111.26|
+|8|19,968|131.52|110.04|
+|16|4,096|38.72|32.80|
+|16|6,656|152.70|113.16|
+|16|19,968|137.46|113.46|
+
+## R9700 measurements
+
+Linux, ROCm 7.2.4, R9700 32 GB at 270 W, dual Xeon Platinum 8269CY, 512 GB DDR4, two 262,144-token slots, 64 GiB host prompt cache. One text request at a time. Rates are generated tokens per second.
+
+|Workload|Earlier fixed-width 7 run|A · adaptive + CPU|B · A plus WMMA|
+|---|---:|---:|---:|
+|Code|88.33|100.57|106.40|
+|Japanese email|52.17|54.84|58.08|
+|Code after 66K|73.93|76.13|80.38|
+|Ledger lookup after 66K|75.11|77.63|82.24|
+|12 short answers|106.39|133.98|141.85|
+|Prose|38.02|38.34|40.98|
+
+Only the WMMA patch changed between A and B. Each rate divides total generated tokens by total server decode time in that group. The request, response, reasoning and finish reason digests matched across all 24 cases. Both runs passed all 12 short questions and three ledger lookups. Code generation was capped and the code was not executed. Long cases restored a synthetic 66,683-token snapshot. These figures exclude cold prefill and concurrent requests.
+
+The original measurements used local server startup and prefill scheduling changes on both sides. This recipe includes only the three decode patches. The patched files match the three corresponding files in the original measured build. The standalone build at the original revision has not been independently benchmarked.
+
+Compare the bundled results with Python 3.10 or newer, standard library only.
+
+```sh
+python3 bench.py compare results/before.json results/after.json
+```
+
+## Upstream revision comparison · 2026-12-21
+
+[8142a9c7](https://github.com/ggml-org/llama.cpp/commit/8142a9c76663bf117b3583eea5c25f170f9e47f6) → [6a72ead8](https://github.com/ggml-org/llama.cpp/commit/6a72ead8115d17ffe8d37bd32d49cd1135548f96)
+
+Both builds include all three patches. Here A means the previous build and B means the newer one. We built the newer revision with the published patches, then added the same local startup restore and two-slot scheduling changes used by A. The HIP and llama-common libraries had identical hashes before and after those server changes. For the newer build, use the full revision linked above as `rev` and apply all three patches.
+
+|Metric|Previous|Newer|
+|---|---:|---:|
+|Mean time to first streamed token, 24 cases × 2|464.65 ms|417.57 ms|
+|Code after 66K, first token|541.76 ms|446.03 ms|
+|Ledger lookup after 66K, first token|751.88 ms|662.64 ms|
+|Combined decode speed|76.15 tok/s|75.92 tok/s|
+|Code decode speed|106.40 tok/s|106.16 tok/s|
+|Code decode speed after 66K|80.35 tok/s|80.27 tok/s|
+|Draft acceptance|27.14%|27.14%|
+|Cold 66,588-token ledger, first token (one run each)|66.47 s|67.34 s|
+
+Time to first token starts before the local HTTP request and ends at the first nonempty reasoning or content delta. The server was already running. We ran A0 then B0 using A's snapshot, then B1 and A1 using B's snapshot. The 48 paired comparisons had identical output digests. Each run passed all 17 checks with known answers, including two sampled controls. Both cold ledger runs returned all five identifiers correctly. The newer build responded sooner in all 48 paired cases. Cold prefill and sustained generation showed no speedup.
+
+```sh
+python3 bench.py compare results/upstream/A0.json results/upstream/B0.json
+python3 bench.py compare results/upstream/A1.json results/upstream/B1.json
+```
+
+## Reproduce the kernel comparison
+
+The patches modify common/sampling.cpp, common/speculative.cpp and ggml/src/ggml-cuda/mmq-few.cu from [llama.cpp 8142a9c7](https://github.com/ggml-org/llama.cpp/tree/8142a9c76663bf117b3583eea5c25f170f9e47f6) under the [upstream MIT license](LICENSE.llama.cpp). Obtain the [model and drafter](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF/tree/916bf4e6737f6e99751310a7d4c569f21da516aa) separately under their applicable terms.
+
+Run from this directory in Bash with Linux, ROCm, CMake, Ninja, Git and GNU patch.
+
+```bash
+set -euo pipefail
+export PATH=/opt/rocm/bin:$PATH
+work=$(mktemp -d)
+slots="$work/slots"
+mkdir -m 700 "$slots"
+rev=8142a9c76663bf117b3583eea5c25f170f9e47f6
+for arm in A B; do
+    src="$work/$arm"
+    git init -q "$src"
+    git -C "$src" fetch --depth=1 https://github.com/ggml-org/llama.cpp.git "$rev"
+    git -C "$src" checkout --detach FETCH_HEAD
+    for p in sampler width mmq; do
+        if [[ $arm == A && $p == mmq ]]; then continue; fi
+        patch -d "$src" -p1 -F0 < "patches/$p.patch"
+    done
+    cmake -S "$src" -B "$src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DGGML_HIP=ON -DGGML_HIP_GRAPHS=ON -DGGML_HIP_NO_VMM=ON -DGGML_HIP_RCCL=OFF \
+      -DCMAKE_HIP_ARCHITECTURES=gfx1201 -DCMAKE_PREFIX_PATH=/opt/rocm -DGGML_NATIVE=ON \
+      -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_CURL=OFF
+    cmake --build "$src/build" --target llama-server -j 8
+done
+echo "$work"
+```
+
+In the same shell, set DIR to the directory containing both GGUF files. Use an isolated server on a free port. Adjust the CPU mask for your host. The test machine used logical CPUs 0–11.
+
+```bash
+serve() {
+  taskset -c 0-11 "$work/$1/build/bin/llama-server" \
+    -m "$DIR/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf" \
+    -md "$DIR/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf" \
+    -ngl 99 --fit off -lm none -t 12 -tb 12 -fa on -b 512 -ub 256 \
+    -c 524288 -np 2 --cache-ram 65536 --jinja --no-webui --alias glimmer-1.5-30b \
+    --host 127.0.0.1 --port 18119 --spec-type draft-dflash2 --spec-draft-n-max 15 \
+    -ngld 99 --slot-save-path "$slots/"
+}
+serve A
+```
+
+From another terminal in this directory, run these steps in order. Reserve about 1.3 GB of snapshot storage. The seed step writes ledger.bin from slot 1. Use a dedicated instance and a fresh slot directory.
+
+```bash
+python3 bench.py seed
+# Stop A and run serve A again in the server shell.
+python3 bench.py run a.json
+# Stop A and run serve B with the same work and slots directories. Do not seed again.
+python3 bench.py run b.json
+python3 bench.py compare a.json b.json
+```
+
+The comparator lists digest differences under changed and failed exact answers for each build under misses. The runner stops on a failed restore or inconsistent counters. Sampling and hardware differences may affect outputs. Stop the test server afterwards.
+
+## Related work
+
+- [Citri on RX 7900 XTX](https://github.com/kazuho/citri-museglimmer15-rx7900xtx/blob/ac5aaf9aaeeeb864cbed008a10cb0c4a49a18d91/benchmark-muse-glimmer.md) helped us compare time per verification round with tokens accepted per round after implementation.
+- [glimmer-turbo](https://github.com/NevermindNilas/glimmer-turbo/tree/ae78e6a8d62210a5c3fa80c8fb906c81b1fa807c) informed our investigation of INT4 storage and long-context attention scheduling.
+
+We took no code from either project. All measurements here are from the R9700.

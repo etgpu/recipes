@@ -4,9 +4,15 @@ Hardware-specific local inference experiments. Each recipe pins the upstream sou
 
 | Model | GPU | Runtime | Recipe |
 |---|---|---|---|
-| Muse Glimmer 1.5 30B Q4_K + DFlash-2 | Radeon AI PRO R9700 | Linux, ROCm, llama.cpp | [Adaptive drafting, CPU top-k and RDNA4 WMMA](glimmer-r9700/) |
+| Muse Glimmer 1.5 30B Q4_K + DFlash-2 | Radeon AI PRO R9700 | Linux, ROCm, llama.cpp | [English](glimmer-r9700/README.en.md) · [日本語](glimmer-r9700/) |
 
 These are standalone experiments. No etGPU installation or model weights are included.
+
+## Q4_K quantized matrix multiplication on RDNA4
+
+With adaptive DFlash-2 drafting and CPU top-k filtering held fixed, changing just the [Q4_K WMMA kernel](glimmer-r9700/patches/mmq.patch) increased code generation from **100.57 to 106.40 tok/s**. After restoring a 66K-token context, code generation went from **76.13 to 80.38 tok/s**. All 24 response digests matched.
+
+**Q4_K量子化行列積の高速化**。投機幅の制御とCPU側の処理を揃え、検証時の行列積だけを変更。コード生成は **100.57 → 106.40 tok/s**、約66Kの文脈を復元した後は **76.13 → 80.38 tok/s**。比較した24件の出力は一致しました。
 
 ## Glimmer references
 

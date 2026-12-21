@@ -3,6 +3,7 @@ import hashlib
 import json
 import random
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -31,6 +32,8 @@ def post(path, payload):
 
 def run(name):
     body = request(name)
+    start = time.perf_counter()
+    first = None
     answer = reason = ""
     timing = usage = finish = None
     with post("/v1/chat/completions", body) as response:
@@ -47,31 +50,39 @@ def run(name):
             usage = event.get("usage") or usage
             for choice in event.get("choices", []):
                 delta = choice.get("delta", {})
+                if first is None and any(delta.get(k) for k in ("content", "reasoning_content", "reasoning")):
+                    first = time.perf_counter() - start
                 answer += delta.get("content") or ""
                 reason += delta.get("reasoning_content") or delta.get("reasoning") or ""
                 finish = choice.get("finish_reason") or finish
         else:
             raise RuntimeError("Incomplete event stream")
-    if not finish or not usage or not timing or usage["completion_tokens"] != timing["predicted_n"]:
+    if first is None or not finish or not usage or not timing or usage["completion_tokens"] != timing["predicted_n"]:
         raise RuntimeError(f"Invalid counters for {name}")
     if name.startswith(("keys", "longcode")) and timing["cache_n"] < 65000:
         raise RuntimeError("Long prompt cache miss")
     expected = CASES[name]["expected"]
     digest = hashlib.sha256(json.dumps([body, answer, reason, finish], sort_keys=True).encode()).hexdigest()
-    return dict(digest=digest, ok=None if expected is None else answer.strip() == expected,
+    return dict(ttft=first, cache=timing["cache_n"], pp=timing["prompt_ms"], prompt=usage["prompt_tokens"],
+                digest=digest, ok=None if expected is None else answer.strip() == expected,
                 tokens=timing["predicted_n"], ms=timing["predicted_ms"],
                 accepted=timing.get("draft_n_accepted", 0), drafted=timing.get("draft_n", 0))
 
 
 def compare(a, b):
     rows = [json.loads(Path(f).read_text()) for f in (a, b)]
-    for group, names in GROUPS.items():
+    groups = {**GROUPS, "total": [name for group in GROUPS.values() for name in group]}
+    for group, names in groups.items():
         rates = []
         for row in rows:
             rates.append(sum(row[n]["tokens"] for n in names)*1000/sum(row[n]["ms"] for n in names))
         diff = [n for n in names if rows[0][n]["digest"] != rows[1][n]["digest"]]
         bad = [[n for n in names if row[n]["ok"] is False] for row in rows]
-        print(group, "%.2f -> %.2f tok/s" % tuple(rates), "changed", diff, "misses", bad)
+        latency = ""
+        if all("ttft" in row[n] for row in rows for n in names):
+            means = [1000 * sum(row[n]["ttft"] for n in names) / len(names) for row in rows]
+            latency = "%.1f -> %.1f ms mean TTFT" % tuple(means)
+        print(group, "%.2f -> %.2f tok/s" % tuple(rates), latency, "changed", diff, "misses", bad)
 
 
 def main(args):
@@ -80,7 +91,10 @@ def main(args):
         return
     if args == ["seed"]:
         run("warm")
-        run("ledger")
+        seed = run("ledger")
+        if seed["ok"] is not True:
+            raise RuntimeError("Wrong ledger answer")
+        print("ledger TTFT (s)", seed["ttft"], "cached", seed["cache"])
         with post("/slots/1?action=save", {"filename": "ledger.bin"}) as response:
             saved = json.load(response)["n_saved"]
             if saved < 66000:

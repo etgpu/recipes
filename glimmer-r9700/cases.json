@@ -14,7 +14,7 @@
       "id_slot": 1,
       "cache_prompt": false
     },
-    "expected": null
+    "expected": "77FC658D,91E02E9B,421E81ED,2CE30CCD,5A20AE6B"
   },
   "warm": {
     "prompt": "17+25は？ 数字のみ。",
