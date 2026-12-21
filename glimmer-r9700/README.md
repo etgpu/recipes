@@ -89,3 +89,10 @@ python3 bench.py compare a.json b.json
 ```
 
 changed は一致しなかったケース、misses は正解付きケースでの各側の誤答。復元失敗や計数不一致では停止する。別の環境やサンプリング条件では出力が変わり得る。完了後はサーバーを停止し、一時ディレクトリの管理は手元で行う。
+
+## 参考にしたプロジェクト
+
+- [Citri の RX 7900 XTX ベンチマーク](https://github.com/kazuho/citri-museglimmer15-rx7900xtx/blob/ac5aaf9aaeeeb864cbed008a10cb0c4a49a18d91/benchmark-muse-glimmer.md) は実装後に参照。投機検証1回の所要時間と、その回に採用されたトークン数を分けて見る際に参考にした。
+- [glimmer-turbo](https://github.com/NevermindNilas/glimmer-turbo/tree/ae78e6a8d62210a5c3fa80c8fb906c81b1fa807c) の RTX 3090 向け最適化は、INT4 の格納方法と長文時の Attention の処理分担を調査するきっかけになった。
+
+両プロジェクトからのコード移植はない。GPU・実装・入力条件が異なるため、上表には同一の R9700 で測った値だけを掲載した。
