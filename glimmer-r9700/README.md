@@ -6,7 +6,27 @@
 
 **gfx1201 専用。** この WMMA パッチは RDNA4 のデータ配置を前提とする。複数アーキテクチャ向けの一括ビルド、RDNA3、CUDA には適用しない。
 
-## 最新の実測と公式 muse-inference との比較（2026-12-21）
+## 現行版の比較・24件（2026-12-21）
+
+**推奨は B。** 符号付き整数乗算への変更で総合の生成速度が 0.55% 上がり、出力ハッシュは全件一致した。A は3回、B は2回の測定で差は小さい。4行検証を加えると投機採用率は上がったが、日本語メールが遅くなった。
+
+| 版 | 回数 | 総合 | コード | 日本語メール | 約66K復元後のコード | 採用率 | 各回のA0との出力一致 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A | 3 | 76.587 | 108.136 | 60.426 | 80.615 | 31.66% | 24/24 |
+| B | 2 | 77.006 | 108.468 | 60.595 | 81.235 | 31.66% | 24/24 |
+| C | 1 | 76.020 | 106.870 | 52.417 | 81.241 | 33.42% | 22/24 |
+| D | 1 | 75.367 | 106.061 | 51.743 | 80.425 | 33.42% | 22/24 |
+| E | 1 | 76.864 | 109.502 | 54.717 | 81.468 | 33.42% | 22/24 |
+
+- A は `sampler`、`width`、`mmq`、`adaptive-ffn` を適用。短い入力では起点を含めて8行か16行を検証し、条件を満たすFFNのgate/upで入力量子化を共有する。
+- B は A に `i24` を追加。gfx1201 の Q4_K WMMA では32項の内積の絶対値が最大 32 × 15 × 128、スケールは最大63。符号付き `__mul24` で計算した積はFP32でも正確に表せる。
+- C は B に `four-row` を追加。従来8行を選ぶ場面で予測進捗が4未満なら、候補3個と起点の4行に短縮できる。D は A に同じ変更を適用。E は C の4行経路に重み読み出しの最適化とFFN入力共有を追加した。E でも初回応答を含むメールの平均完了時間は A の5.755秒から6.517秒に延びた。
+
+各回24件を1件ずつ実行。速度は各区分の総生成数をサーバー側の総生成秒数で割った値（tok/s）で、入力処理を除く。順序は A0、B0、C0、D0、A1、続いて E0、B3、A3。台帳検索3問を含む正解付き17問は毎回全問正解。C〜E は `j5` と `jp` の出力が変わったが、`j5` の最終回答は正解。生成コードは実行していない。[保存した測定結果](results/i24/)は `python3 summarize.py` で再集計できる。
+
+全条件で同じ起動時キャッシュと2レーン制御を使用。公開パッチは生成部分のみ。A・B・C・E で適用後の4ファイルが測定版のソースと一致することを確認した。公開構成単独での再計測は未実施。以下の旧比較は短文中心でクライアント側の計時方法も異なる。
+
+## 旧3パッチ版と公式 muse-inference との比較（2026-12-21）
 
 同じ R9700（270 W）で、短い入力を1件ずつ処理した。公式版で速かった幅15と比べ、このレシピはコード生成で **22%**、日本語メールで **38%** 速かった。
 
@@ -62,7 +82,7 @@ Linux、ROCm 7.2.4、R9700 32 GB（270 W）、Xeon Platinum 8269CY ×2、DDR4 51
 
 A/B は同一条件で最後のパッチだけを比較。集計は各群の生成数合計÷サーバー生成時間合計。24件の入力・回答・推論文・終了理由のハッシュが一致。短答12件と台帳3件は全問正答。コードは長さ上限あり、実行採点なし。約66Kは合成台帳66,683トークンの状態を復元して測定。初回入力処理や並列時の速度は含まない。単一環境での観測値。
 
-実測サーバーには共通指示の先読みとプリフィル制御のローカル変更も両側にある。この配布物は生成部分の3ファイルに限定。固定版への適用後に実測ソースの当該3ファイルとバイト一致を確認。公開用構成全体での再ビルド・実機追試は未実施。
+実測サーバーには共通指示の先読みとプリフィル制御のローカル変更も両側にある。初回比較では生成部分の3ファイルに限定。固定版への適用後に実測ソースの当該3ファイルとバイト一致を確認。公開用構成全体での再ビルド・実機追試は未実施。
 
 同梱の集計データだけで A/B を確認できる。Python 3.10以上、標準ライブラリのみ。
 
@@ -74,7 +94,7 @@ python3 bench.py compare results/before.json results/after.json
 
 [8142a9c7](https://github.com/ggml-org/llama.cpp/commit/8142a9c76663bf117b3583eea5c25f170f9e47f6) → [6a72ead8](https://github.com/ggml-org/llama.cpp/commit/6a72ead8115d17ffe8d37bd32d49cd1135548f96)
 
-ここからは A が従来版、B が新版。両方に3パッチを適用した。新版は公開パッチだけでビルド後、従来版と同じ起動時RAM復元と2レーン制御を追加して実測した。追加前後で HIP と llama-common のライブラリはハッシュ一致。新版をビルドする場合は下の手順で `rev` を上記新版の完全なコミットIDに替え、3パッチすべてを適用する。
+ここからは A が従来版、B が新版。両方に3パッチを適用した。新版は公開パッチだけでビルド後、従来版と同じ起動時RAM復元と2レーン制御を追加して実測した。追加前後で HIP と llama-common のライブラリはハッシュ一致。この比較では両版とも sampler、width、mmq のみを適用した。
 
 |項目|従来版|新版|
 |---|---:|---:|
@@ -96,9 +116,11 @@ python3 bench.py compare results/upstream/A1.json results/upstream/B1.json
 
 ## 再現手順
 
-[llama.cpp 8142a9c7](https://github.com/ggml-org/llama.cpp/tree/8142a9c76663bf117b3583eea5c25f170f9e47f6) の common/sampling.cpp、common/speculative.cpp、ggml/src/ggml-cuda/mmq-few.cu を改変。[上流 MIT ライセンス](LICENSE.llama.cpp)。[モデルとドラフト](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF/tree/916bf4e6737f6e99751310a7d4c569f21da516aa) は各利用条件に従い別途用意。
+[llama.cpp 6a72ead8](https://github.com/ggml-org/llama.cpp/tree/6a72ead8115d17ffe8d37bd32d49cd1135548f96) の common/sampling.cpp、common/speculative.cpp、ggml/src/ggml-cuda/ggml-cuda.cu、ggml/src/ggml-cuda/mmq-few.cu を改変。[上流 MIT ライセンス](LICENSE.llama.cpp)。[モデルとドラフト](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF/tree/916bf4e6737f6e99751310a7d4c569f21da516aa) は各利用条件に従い別途用意。
 
 このディレクトリから Bash で実行。Linux、ROCm、CMake、Ninja、Git、GNU patch が必要。
+
+下のループは現行比較の A と B をビルドする。試験版も必要なら arm の一覧に C D E を追加する。初回の 8142a9c7 比較は A が sampler と width、B はそこに mmq のみを追加。
 
 ```bash
 set -euo pipefail
@@ -106,14 +128,22 @@ export PATH=/opt/rocm/bin:$PATH
 work=$(mktemp -d)
 slots="$work/slots"
 mkdir -m 700 "$slots"
-rev=8142a9c76663bf117b3583eea5c25f170f9e47f6
+rev=6a72ead8115d17ffe8d37bd32d49cd1135548f96
 for arm in A B; do
     src="$work/$arm"
     git init -q "$src"
     git -C "$src" fetch --depth=1 https://github.com/ggml-org/llama.cpp.git "$rev"
     git -C "$src" checkout --detach FETCH_HEAD
-    for p in sampler width mmq; do
-        if [[ $arm == A && $p == mmq ]]; then continue; fi
+    series=(sampler width mmq adaptive-ffn)
+    case "$arm" in
+        A) ;;
+        B) series+=(i24) ;;
+        C) series+=(i24 four-row) ;;
+        D) series+=(four-row) ;;
+        E) series+=(i24 four-row four-row-ffn) ;;
+        *) exit 1 ;;
+    esac
+    for p in "${series[@]}"; do
         patch -d "$src" -p1 -F0 < "patches/$p.patch"
     done
     cmake -S "$src" -B "$src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \

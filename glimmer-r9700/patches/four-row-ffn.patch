@@ -1,0 +1,20 @@
+--- a/ggml/src/ggml-cuda/mmq-few.cu
++++ b/ggml/src/ggml-cuda/mmq-few.cu
+@@ -1439,7 +1439,7 @@
+     // This engine is built only for gfx1201. Keep all other shapes on the existing path.
+ #if defined(GGML_USE_HIP)
+     if constexpr (type == GGML_TYPE_Q4_K) {
+-        if ((ne1 == 8 || ne1 == 16) && ne12 == 1 && ne13 == 1 && ne02 == 1 && ne03 == 1 &&
++        if ((ne1 == 4 || ne1 == 8 || ne1 == 16) && ne12 == 1 && ne13 == 1 && ne02 == 1 && ne03 == 1 &&
+                 nb01 == sizeof(block_q4_K)*nunits && nb1 == sizeof(float)*ne01 &&
+                 ((nunits == 26 && (ne01 == 19968 || ne01 == 4096)) || (nunits == 78 && ne01 == 6656))) {
+             ggml_cuda_kernel_launch(mul_mat_q_few_wmma<type, half, true>, params,
+@@ -1547,7 +1547,7 @@
+   for(auto*t:{w,x,o}) if(!t->buffer || ggml_backend_buffer_get_type(t->buffer)!=ggml_backend_cuda_buffer_type(ctx.device)) return false;
+   if(x->ne[0]!=6656 || o->ne[0]!=19968 || o->ne[1]!=x->ne[1]) return false;
+   if(w->type!=GGML_TYPE_Q4_K || x->type!=GGML_TYPE_F32 || o->type!=GGML_TYPE_F32 ||
+-     w->ne[0]!=6656||w->ne[1]!=19968|| (x->ne[1]!=8&&x->ne[1]!=16)||
++     w->ne[0]!=6656||w->ne[1]!=19968|| (x->ne[1]!=4&&x->ne[1]!=8&&x->ne[1]!=16)||
+      !ggml_is_matrix(o)||!ggml_is_matrix(x)||!ggml_is_matrix(w)||
+      !ggml_is_contiguous(w)||!ggml_is_contiguous(x)||!ggml_is_contiguous(o)||
+      !ggml_cuda_should_use_mmq_few(w,x,nullptr,o,ggml_cuda_info().devices[ctx.device].cc))return false;

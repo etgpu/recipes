@@ -12,6 +12,14 @@ Each recipe lists the upstream revision, test conditions and limitations. Model 
 
 ## Latest R9700 results / 最新の実測（2026-12-21）
 
+**Current build · 24 cases.** Adaptive 8/16-row verification with shared FFN inputs and signed 24-bit multiplication reached **108.468 tok/s for code, 60.595 for Japanese email and 81.235 for code after a 66K restore**. The multiplication change alone raised pooled server decode from 76.587 to 77.006 tok/s (+0.55%). All 24 output digests matched.
+
+**現行版・24件。** 8/16行の可変検証とFFN入力共有に24ビット整数乗算を加え、**コード 108.468、日本語メール 60.595、約66K復元後のコード 81.235 tok/s**。乗算変更によるサーバー生成速度の改善は総合 76.587 → 77.006 tok/s（+0.55%）。24件すべてで出力ハッシュが一致しました。
+
+[Current recipe](glimmer-r9700/README.en.md) · [現行レシピ](glimmer-r9700/) · [Results / 実測データ](glimmer-r9700/results/i24/)
+
+## Earlier comparison · 16 short requests / 以前の公式版比較・短文16件
+
 **107.61 tok/s for code, 58.53 tok/s for Japanese email.** On short prompts, this Linux llama.cpp build was 22% faster for code and 38% faster for Japanese email than the faster of the two official configurations tested.
 
 **コード生成 107.61 tok/s、日本語メール 58.53 tok/s。** 短い入力で、公式版のうち速かった投機幅15と比べて、コード生成は22%、日本語メールは38%高速でした。

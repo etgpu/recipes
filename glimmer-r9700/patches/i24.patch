@@ -1,0 +1,20 @@
+--- a/ggml/src/ggml-cuda/mmq-few.cu
++++ b/ggml/src/ggml-cuda/mmq-few.cu
+@@ -1163,7 +1163,16 @@
+             mmq_few_wmma(C, yf.qs[1], b + i0 + span);
+ #pragma unroll
+             for (int v = 0; v < mmq_few_wmma_nv<half>(); ++v) {
+-                sum_d[v] += mmq_few_wmma_get_d<MMQ_Q8_1_DS_LAYOUT_DS4>(yf, v) * float(C.x[v]*ls);
++                // Two k=16 MMAs. |C| <= 32*15*128, ls <= 63.
++                // Both fit signed i24 and their product is exactly representable in FP32.
++#if defined(__gfx1201__)
++                if constexpr (type == GGML_TYPE_Q4_K) {
++                    sum_d[v] += mmq_few_wmma_get_d<MMQ_Q8_1_DS_LAYOUT_DS4>(yf, v) * float(__mul24(C.x[v], ls));
++                } else
++#endif
++                {
++                    sum_d[v] += mmq_few_wmma_get_d<MMQ_Q8_1_DS_LAYOUT_DS4>(yf, v) * float(C.x[v]*ls);
++                }
+                 sum_m[v] += m * mmq_few_wmma_get_sum(yf, v);
+             }
+         }

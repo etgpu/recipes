@@ -6,7 +6,27 @@
 
 **Build for gfx1201 only.** The WMMA patch assumes the RDNA4 fragment layout. Do not use it for multi-target binaries, RDNA3 or CUDA.
 
-## Latest measurements vs. the official muse-inference runtime · 2026-12-21
+## Current build · 24 cases · 2026-12-21
+
+**Use B.** The signed integer multiply improved pooled decode by 0.55% with matching output digests. The gain was small across two B runs and three A runs. Adding four-row verification raised draft acceptance but slowed Japanese email.
+
+| Build | Runs | Overall | Code | Japanese email | Code after 66K restore | Accepted | Digests matching A0 per run |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A | 3 | 76.587 | 108.136 | 60.426 | 80.615 | 31.66% | 24/24 |
+| B | 2 | 77.006 | 108.468 | 60.595 | 81.235 | 31.66% | 24/24 |
+| C | 1 | 76.020 | 106.870 | 52.417 | 81.241 | 33.42% | 22/24 |
+| D | 1 | 75.367 | 106.061 | 51.743 | 80.425 | 33.42% | 22/24 |
+| E | 1 | 76.864 | 109.502 | 54.717 | 81.468 | 33.42% | 22/24 |
+
+- A applies `sampler`, `width`, `mmq` and `adaptive-ffn`. The short-input policy selects 8 or 16 verification rows including the anchor. The FFN gate and up projections share input quantization on eligible paths.
+- B adds `i24`. In the gfx1201 Q4_K WMMA path the 32-term dot product has magnitude at most 32 × 15 × 128. Multiplying by a scale of at most 63 with signed `__mul24` remains exact in FP32.
+- C adds `four-row` to B. When the policy would use 8 rows and predicts progress below 4, it can verify three proposals plus the anchor. D applies this change to A. E extends C with four-row weight reads and FFN input sharing. Even E took 6.517 s per email including first-token latency, versus 5.755 s for A.
+
+Each run issued 24 requests serially. Rates are generated tokens divided by server decode seconds pooled within each group, excluding prefill. Run order was A0, B0, C0, D0, A1, then E0, B3, A3. All runs passed 17/17 exact checks including three ledger lookups. C–E changed `j5` and `jp`, with the final answer to `j5` still correct. Code was not executed. Run `python3 summarize.py` to aggregate [the saved trials](results/i24/).
+
+All arms used the same local startup cache and two-slot scheduling changes. The public patches cover decoding only. We verified the four patched source files against the measured A, B, C and E builds. We have not separately timed the standalone recipe. The earlier client-side comparison below used different prompts and timing.
+
+## Earlier three-patch build vs. the official muse-inference runtime · 2026-12-21
 
 On the same R9700 at 270 W, we sent one short prompt at a time. Compared with the faster official configuration (15 draft tokens), this recipe generated code **22% faster** and Japanese email **38% faster**.
 
@@ -64,7 +84,7 @@ Linux, ROCm 7.2.4, R9700 32 GB at 270 W, dual Xeon Platinum 8269CY, 512 GB DDR4,
 
 Only the WMMA patch changed between A and B. Each rate divides total generated tokens by total server decode time in that group. The request, response, reasoning and finish reason digests matched across all 24 cases. Both runs passed all 12 short questions and three ledger lookups. Code generation was capped and the code was not executed. Long cases restored a synthetic 66,683-token snapshot. These figures exclude cold prefill and concurrent requests.
 
-The original measurements used local server startup and prefill scheduling changes on both sides. This recipe includes only the three decode patches. The patched files match the three corresponding files in the original measured build. The standalone build at the original revision has not been independently benchmarked.
+The original measurements used local server startup and prefill scheduling changes on both sides. The original comparison used only the first three decode patches. The patched files match the three corresponding files in the original measured build. The standalone build at the original revision has not been independently benchmarked.
 
 Compare the bundled results with Python 3.10 or newer, standard library only.
 
@@ -76,7 +96,7 @@ python3 bench.py compare results/before.json results/after.json
 
 [8142a9c7](https://github.com/ggml-org/llama.cpp/commit/8142a9c76663bf117b3583eea5c25f170f9e47f6) → [6a72ead8](https://github.com/ggml-org/llama.cpp/commit/6a72ead8115d17ffe8d37bd32d49cd1135548f96)
 
-Both builds include all three patches. Here A means the previous build and B means the newer one. We built the newer revision with the published patches, then added the same local startup restore and two-slot scheduling changes used by A. The HIP and llama-common libraries had identical hashes before and after those server changes. For the newer build, use the full revision linked above as `rev` and apply all three patches.
+Both builds include all three patches. Here A means the previous build and B means the newer one. We built the newer revision with the published patches, then added the same local startup restore and two-slot scheduling changes used by A. The HIP and llama-common libraries had identical hashes before and after those server changes. For that comparison, use only sampler, width and mmq on each revision.
 
 |Metric|Previous|Newer|
 |---|---:|---:|
@@ -98,9 +118,11 @@ python3 bench.py compare results/upstream/A1.json results/upstream/B1.json
 
 ## Reproduce the kernel comparison
 
-The patches modify common/sampling.cpp, common/speculative.cpp and ggml/src/ggml-cuda/mmq-few.cu from [llama.cpp 8142a9c7](https://github.com/ggml-org/llama.cpp/tree/8142a9c76663bf117b3583eea5c25f170f9e47f6) under the [upstream MIT license](LICENSE.llama.cpp). Obtain the [model and drafter](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF/tree/916bf4e6737f6e99751310a7d4c569f21da516aa) separately under their applicable terms.
+The patches modify common/sampling.cpp, common/speculative.cpp, ggml/src/ggml-cuda/ggml-cuda.cu and ggml/src/ggml-cuda/mmq-few.cu from [llama.cpp 6a72ead8](https://github.com/ggml-org/llama.cpp/tree/6a72ead8115d17ffe8d37bd32d49cd1135548f96) under the [upstream MIT license](LICENSE.llama.cpp). Obtain the [model and drafter](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF/tree/916bf4e6737f6e99751310a7d4c569f21da516aa) separately under their applicable terms.
 
 Run from this directory in Bash with Linux, ROCm, CMake, Ninja, Git and GNU patch.
+
+The loop builds current A and B. Append C D E to the arm list for the experimental variants. For the original 8142a9c7 comparison use sampler and width for A, adding only mmq for B.
 
 ```bash
 set -euo pipefail
@@ -108,14 +130,22 @@ export PATH=/opt/rocm/bin:$PATH
 work=$(mktemp -d)
 slots="$work/slots"
 mkdir -m 700 "$slots"
-rev=8142a9c76663bf117b3583eea5c25f170f9e47f6
+rev=6a72ead8115d17ffe8d37bd32d49cd1135548f96
 for arm in A B; do
     src="$work/$arm"
     git init -q "$src"
     git -C "$src" fetch --depth=1 https://github.com/ggml-org/llama.cpp.git "$rev"
     git -C "$src" checkout --detach FETCH_HEAD
-    for p in sampler width mmq; do
-        if [[ $arm == A && $p == mmq ]]; then continue; fi
+    series=(sampler width mmq adaptive-ffn)
+    case "$arm" in
+        A) ;;
+        B) series+=(i24) ;;
+        C) series+=(i24 four-row) ;;
+        D) series+=(four-row) ;;
+        E) series+=(i24 four-row four-row-ffn) ;;
+        *) exit 1 ;;
+    esac
+    for p in "${series[@]}"; do
         patch -d "$src" -p1 -F0 < "patches/$p.patch"
     done
     cmake -S "$src" -B "$src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \

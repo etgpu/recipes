@@ -1,0 +1,14 @@
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -1850,9 +1850,9 @@
+                 result.push_back((llama_token) row[predecessor]);
+             }
+
+-            // Prefer eight rows when the longer verification predicts <=10% extra progress.
++            // Preserve 16-row selection. Only shorten an existing 8-row verification.
+             if (adapt31 && result.size() == 15 && e16 <= 1.10 * e8) {
+-                result.resize(7);
++                result.resize(e8 < 4.0 && params.n_min <= 3 ? 3 : 7);
+             }
+             if (result.size() < (size_t) params.n_min) {
+                 result.clear();
