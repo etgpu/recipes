@@ -134,6 +134,58 @@ python3 bench.py compare a.json b.json
 
 changed は一致しなかったケース、misses は正解付きケースでの各側の誤答。復元失敗や計数不一致では停止する。別の環境やサンプリング条件では出力が変わり得る。完了後はサーバーを停止し、一時ディレクトリの管理は手元で行う。
 
+## 公式 muse-inference との比較（2026-12-21）
+
+同じ R9700（270 W）で、短い入力を1件ずつ処理した。公式版で速かった幅15と比べ、このレシピはコード生成で **22%**、日本語メールで **38%** 速かった。
+
+|構成|コード tok/s|日本語メール tok/s|日本語短答 tok/s|全体 tok/s|平均初回応答|短答正解|
+|---|---:|---:|---:|---:|---:|---:|
+|llama.cpp 6a72ead8 ＋ 3パッチ、可変幅7/15|107.61|58.53|151.43|100.64|330 ms|12/12|
+|muse-inference 0.1.0rc7、幅7|44.56|26.38|60.27|42.16|343 ms|12/12|
+|muse-inference 0.1.0rc7、幅15|87.89|42.38|108.53|74.61|313 ms|12/12|
+
+llama.cpp は GGUF Q4_K・ROCm 7.2.4・262,144 × 2レーン、公式版は PTN INT4・ROCm 10.0・8,192 × 1レーン。量子化、ランタイム、確保した文脈長が異なるので、差をエンジン単体の効果とは切り分けられない。長文・同時実行・画像はこの比較の対象外。
+
+- [問題集](cases.json)の `warm` を除き、`code`、`jp`、`j0`〜`j11`、`code`、`jp` の順に16件。短答だけを完全一致で採点した。コードは全構成で毎回384トークンの上限に達し、動作は未評価。
+- この表はクライアント側で計測。初回応答は送信から思考または本文の最初の非空データまで。生成速度は `Σ(usage.completion_tokens − 1) / Σ(初回応答から SSE [DONE] までの秒数)`。上のカーネル比較とは集計条件が異なる。
+
+### 公式版を R9700 で起動する
+
+[公式の手順](https://github.com/meta-models/muse-inference/blob/v0.1.0rc7/docs/rocm.md)をもとに、Linux x86-64 の R9700（gfx1201）で確認した。GPU ドライバーとデバイスへのアクセス権、Bash、uv、curl、hf CLI が必要。空の作業ディレクトリで実行する。ROCm 10 のライブラリは仮想環境に入る。専用の [native-int4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-ExecuTorch/tree/e290bb1556dce9ffc4d90b19ee819ea3b5ad89f9/native-int4) 3ファイルは計約19.8 GB。今回 Vision は使用していない。
+
+```bash
+set -euo pipefail
+uv venv --python 3.12 .venv
+wheel=muse_inference-0.1.0rc7+rocm10.0-py3-none-manylinux_2_34_x86_64.whl
+curl -fLsS --retry 3 -o "$wheel" \
+  "https://github.com/meta-models/muse-inference/releases/download/v0.1.0rc7/${wheel/+/%2B}"
+echo "7f360e28d7d145bf1393e78abe6f02a0098b5ac18a89dbc31d3503cae2e6384b  $wheel" | sha256sum -c -
+uv pip install --python .venv/bin/python "./$wheel"
+sdk=()
+for part in core libraries device-gfx1201; do
+  w="rocm_sdk_${part//-/_}-10.0.0-py3-none-linux_x86_64.whl"
+  curl -fLsS --retry 3 -o "$w" "https://stable.repo.amd.com/rocm/whl-next/rocm-sdk-$part/$w"
+  sdk+=("./$w")
+done
+uv pip install --python .venv/bin/python --no-index --no-deps "${sdk[@]}"
+
+hf download meta-models/Muse-Glimmer-1.5-30B-ExecuTorch \
+  native-int4/model.ptn native-int4/dflash2.ptn native-int4/vision/vision.ptn \
+  --revision e290bb1556dce9ffc4d90b19ee819ea3b5ad89f9 --local-dir ./weights
+```
+
+GPU とポート18119を空けてから起動する。幅7を試すときは Ctrl+C で停止し、`--dflash-n-draft 15` を `--dflash-n-draft 7` に変更して再起動する。
+
+```bash
+.venv/bin/muse-inference serve --native-device gpu \
+  --model ./weights/native-int4/model.ptn --native-kv-storage q4_1 \
+  --context 8192 --concurrency 1 --prefix-cache-entries 0 \
+  --dflash --dflash-draft ./weights/native-int4/dflash2.ptn \
+  --dflash-n-draft 15 --native-dflash-stats --host 127.0.0.1 --port 18119
+```
+
+別の端末で `curl -fsS http://127.0.0.1:18119/v1/models` を実行し、返されたモデル ID を `/v1/chat/completions` に指定する。サーバーログで GPU 名と `speculative stats` を確認する。
+
 ## 参考にしたプロジェクト
 
 - [Citri の RX 7900 XTX ベンチマーク](https://github.com/kazuho/citri-museglimmer15-rx7900xtx/blob/ac5aaf9aaeeeb864cbed008a10cb0c4a49a18d91/benchmark-muse-glimmer.md) は実装後に参照。投機検証1回の所要時間と、その回に採用されたトークン数を分けて見る際に参考にした。

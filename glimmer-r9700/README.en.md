@@ -136,6 +136,58 @@ python3 bench.py compare a.json b.json
 
 The comparator lists digest differences under changed and failed exact answers for each build under misses. The runner stops on a failed restore or inconsistent counters. Sampling and hardware differences may affect outputs. Stop the test server afterwards.
 
+## Comparison with the official muse-inference runtime · 2026-12-21
+
+On the same R9700 at 270 W, we sent one short prompt at a time. Compared with the faster official configuration (15 draft tokens), this recipe generated code **22% faster** and Japanese email **38% faster**.
+
+|Configuration|Code tok/s|Japanese email tok/s|Japanese short answers tok/s|Overall tok/s|Mean TTFT|Short answers correct|
+|---|---:|---:|---:|---:|---:|---:|
+|llama.cpp 6a72ead8 + 3 patches, adaptive 7/15|107.61|58.53|151.43|100.64|330 ms|12/12|
+|muse-inference 0.1.0rc7, 7 drafts|44.56|26.38|60.27|42.16|343 ms|12/12|
+|muse-inference 0.1.0rc7, 15 drafts|87.89|42.38|108.53|74.61|313 ms|12/12|
+
+llama.cpp used GGUF Q4_K, ROCm 7.2.4 and two 262,144-token slots. The official runtime used PTN INT4, ROCm 10.0 and one 8,192-token slot. Quantization, runtime and allocated context differed, so the results cannot isolate the engine's contribution. This comparison excludes long prompts, concurrent requests and vision.
+
+- From [cases.json](cases.json), exclude `warm` and measure 16 requests in order, `code`, `jp`, `j0` through `j11`, `code`, `jp`. Only short answers were graded by exact match. Every code response hit the 384-token cap. We did not test code correctness.
+- This table uses client timings. TTFT runs from request submission to the first nonempty reasoning or content delta. Pooled decode rate is `Σ(usage.completion_tokens − 1) / Σ(seconds from first delta to SSE [DONE])`. The kernel comparison above uses a different measurement method.
+
+### Run the official runtime on an R9700
+
+We tested this adaptation of the official [ROCm](https://github.com/meta-models/muse-inference/blob/v0.1.0rc7/docs/rocm.md) instructions on Linux x86-64 with an R9700 (gfx1201). Start in an empty directory with a working GPU driver, GPU access, Bash, uv, curl and the hf CLI. The ROCm 10 libraries stay in the virtual environment. The three [native-int4](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-ExecuTorch/tree/e290bb1556dce9ffc4d90b19ee819ea3b5ad89f9/native-int4) files total about 19.8 GB. Vision was unused.
+
+```bash
+set -euo pipefail
+uv venv --python 3.12 .venv
+wheel=muse_inference-0.1.0rc7+rocm10.0-py3-none-manylinux_2_34_x86_64.whl
+curl -fLsS --retry 3 -o "$wheel" \
+  "https://github.com/meta-models/muse-inference/releases/download/v0.1.0rc7/${wheel/+/%2B}"
+echo "7f360e28d7d145bf1393e78abe6f02a0098b5ac18a89dbc31d3503cae2e6384b  $wheel" | sha256sum -c -
+uv pip install --python .venv/bin/python "./$wheel"
+sdk=()
+for part in core libraries device-gfx1201; do
+  w="rocm_sdk_${part//-/_}-10.0.0-py3-none-linux_x86_64.whl"
+  curl -fLsS --retry 3 -o "$w" "https://stable.repo.amd.com/rocm/whl-next/rocm-sdk-$part/$w"
+  sdk+=("./$w")
+done
+uv pip install --python .venv/bin/python --no-index --no-deps "${sdk[@]}"
+
+hf download meta-models/Muse-Glimmer-1.5-30B-ExecuTorch \
+  native-int4/model.ptn native-int4/dflash2.ptn native-int4/vision/vision.ptn \
+  --revision e290bb1556dce9ffc4d90b19ee819ea3b5ad89f9 --local-dir ./weights
+```
+
+Make sure the GPU and port 18119 are free. To test seven drafts, stop the server with Ctrl+C and restart with `--dflash-n-draft 7` in place of `--dflash-n-draft 15`.
+
+```bash
+.venv/bin/muse-inference serve --native-device gpu \
+  --model ./weights/native-int4/model.ptn --native-kv-storage q4_1 \
+  --context 8192 --concurrency 1 --prefix-cache-entries 0 \
+  --dflash --dflash-draft ./weights/native-int4/dflash2.ptn \
+  --dflash-n-draft 15 --native-dflash-stats --host 127.0.0.1 --port 18119
+```
+
+In another terminal, run `curl -fsS http://127.0.0.1:18119/v1/models` and use the returned model ID for `/v1/chat/completions`. Check the server log for the GPU name and `speculative stats`.
+
 ## Related work
 
 - [Citri on RX 7900 XTX](https://github.com/kazuho/citri-museglimmer15-rx7900xtx/blob/ac5aaf9aaeeeb864cbed008a10cb0c4a49a18d91/benchmark-muse-glimmer.md) helped us compare time per verification round with tokens accepted per round after implementation.
